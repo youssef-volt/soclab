@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOCLab - state of charge, and whether the filter is honest</title>
+<style>
+body{margin:0;background:#f7f6f3;color:#1c1c1c;font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:48px 22px 80px}
+h1{font-size:30px;margin:0 0 6px}h2{font-size:19px;margin:36px 0 10px}
+p.lede{color:#555;margin:0 0 8px}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px;background:#fff}
+th,td{padding:7px 10px;border-bottom:1px solid #e6e3dc;text-align:right}
+th:first-child,td:first-child{text-align:left}
+</style></head><body><main>
+<h1>SOCLab</h1>
+<p class="lede">State of charge from an equivalent circuit: a coulomb counter, an OCV inversion and an
+extended Kalman filter on one record, scored by the normalised estimation error squared and by the
+whiteness of the innovations rather than by how smooth the line looks.</p>
+<h2>Every estimator against the truth</h2>
+<table><thead><tr><th>estimator</th><th>RMS error</th><th>worst error</th></tr></thead><tbody>
+<tr><td>coulomb counter, the capacity it was told</td><td>0.001%</td><td>0.004%</td></tr>
+<tr><td>coulomb counter, capacity 5% low</td><td>1.552%</td><td>2.532%</td></tr>
+<tr><td>coulomb counter, capacity 10% low</td><td>3.276%</td><td>5.342%</td></tr>
+<tr><td>OCV inversion, at rest</td><td>1.129%</td><td>5.484%</td></tr>
+<tr><td>extended Kalman filter</td><td>0.254%</td><td>1.221%</td></tr>
+</tbody></table>
+<h2>Is the filter honest?</h2>
+<table><thead><tr><th>process noise q_z</th><th>mean NEES</th><th>inside the band?</th><th>innovation mean</th><th>variance</th><th>lag-1</th><th>RMS error</th></tr></thead><tbody>
+<tr><td>0.0e+00</td><td>0.25</td><td>no (1.99 to 2.01)</td><td>+0.001</td><td>0.96</td><td>-0.044</td><td>0.024%</td></tr>
+<tr><td>1.0e-07</td><td>0.15</td><td>no (1.99 to 2.01)</td><td>+0.001</td><td>0.95</td><td>-0.047</td><td>0.098%</td></tr>
+<tr><td>5.0e-07</td><td>0.23</td><td>no (1.99 to 2.01)</td><td>+0.001</td><td>0.94</td><td>-0.057</td><td>0.166%</td></tr>
+<tr><td>2.0e-06</td><td>0.31</td><td>no (1.99 to 2.01)</td><td>+0.001</td><td>0.91</td><td>-0.081</td><td>0.254%</td></tr>
+<tr><td>1.0e-05</td><td>0.42</td><td>no (1.99 to 2.01)</td><td>+0.001</td><td>0.84</td><td>-0.143</td><td>0.393%</td></tr>
+</tbody></table>
+<h2>The measurement noise, and where the filter is honest</h2>
+<table><thead><tr><th>measurement noise</th><th>mean NEES</th><th>inside the band?</th><th>innovation variance</th><th>lag-1</th><th>RMS error</th><th>claimed error at the end</th></tr></thead><tbody>
+<tr><td>0.010x</td><td>2.53</td><td>no</td><td>47.25</td><td>-0.348</td><td>0.444%</td><td>0.31%</td></tr>
+<tr><td>0.015x</td><td>2.08</td><td>no</td><td>36.52</td><td>-0.314</td><td>0.405%</td><td>0.31%</td></tr>
+<tr><td>0.020x</td><td>1.81</td><td>no</td><td>29.90</td><td>-0.289</td><td>0.380%</td><td>0.31%</td></tr>
+<tr><td>0.100x</td><td>0.82</td><td>no</td><td>8.08</td><td>-0.163</td><td>0.268%</td><td>0.32%</td></tr>
+<tr><td>1.000x</td><td>0.23</td><td>no</td><td>0.94</td><td>-0.057</td><td>0.166%</td><td>0.37%</td></tr>
+<tr><td>10.000x</td><td>0.04</td><td>no</td><td>0.10</td><td>-0.015</td><td>0.101%</td><td>0.53%</td></tr>
+</tbody></table>
+<h2>The capacity the filter was told</h2>
+<table><thead><tr><th>the filter's capacity</th><th>process noise q_z</th><th>mean NEES</th><th>inside the band?</th><th>RMS error</th><th>claimed error at the end</th><th>the error it actually had</th></tr></thead><tbody>
+<tr><td>100%</td><td>5.0e-07</td><td>0.23</td><td>no</td><td>0.1662%</td><td>0.3737%</td><td>0.1119%</td></tr>
+<tr><td>100%</td><td>1.0e-03</td><td>0.83</td><td>no</td><td>0.9310%</td><td>1.1227%</td><td>1.0357%</td></tr>
+<tr><td>95%</td><td>5.0e-07</td><td>0.23</td><td>no</td><td>0.1673%</td><td>0.3737%</td><td>0.1071%</td></tr>
+<tr><td>95%</td><td>1.0e-03</td><td>0.83</td><td>no</td><td>0.9310%</td><td>1.1227%</td><td>1.0357%</td></tr>
+<tr><td>90%</td><td>5.0e-07</td><td>0.24</td><td>no</td><td>0.1715%</td><td>0.3737%</td><td>0.1033%</td></tr>
+<tr><td>90%</td><td>1.0e-03</td><td>0.83</td><td>no</td><td>0.9310%</td><td>1.1227%</td><td>1.0356%</td></tr>
+</tbody></table>
+</main></body></html>
