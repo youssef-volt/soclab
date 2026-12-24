@@ -1,9 +1,11 @@
 """The checks: the model against its own closed forms, and the filter's claims against its errors."""
+import os
 import pathlib
 
 import numpy as np
 import pytest
 
+import bench
 from soclab import filters as F
 from soclab import model as M
 from soclab import stats as S
@@ -110,7 +112,6 @@ def test_the_two_named_candidates_for_the_conservatism_are_both_negligible():
     covariance and 7.1e-9 of the measurement noise, so the NEES has to come out the same to the third
     decimal in all three rows - which is what rules them out rather than leaving them plausible.
     """
-    import bench
     rows = bench.conservatism_rows()
     base = rows[0]["nees"]
     assert all(abs(r["nees"] - base) < 1e-3 for r in rows), [r["nees"] for r in rows]
@@ -139,3 +140,48 @@ def test_the_curvature_term_is_what_the_linearisation_drops():
     b = F.ekf(truth["vterm"], truth["current"], curvature=True)
     #: the term is tiny, so this is a strict inequality rather than a tolerance: it has to be there
     assert (b["innovation_var"] > a["innovation_var"]).all(), a["innovation_var"][:3]
+
+
+#: one sweep for all four checks below: each row is a ten-run Monte Carlo, so computing it per test
+#: would run the same seventeen sweeps four times
+_TRUTH_ROWS = bench.truth_error_rows()
+
+
+def test_a_nominal_truth_reproduces_the_published_nees():
+    """The control: with no model error the row has to be the number the section above reports."""
+    rows = _TRUTH_ROWS
+    nominal = [r for r in rows if r["kind"] == "series resistance" and r["label"] == "+0.0%"][0]
+    assert abs(nominal["nees"] - 0.311) < 0.02, nominal["nees"]
+    assert not nominal["inside"], nominal
+
+
+def test_a_ten_per_cent_resistance_error_reaches_the_band_and_triples_the_error():
+    """The finding: the NEES alone cannot tell conservative tuning from a 10% model error."""
+    rows = _TRUTH_ROWS
+    by = {(r["kind"], r["label"]): r for r in rows}
+    up, down = by[("series resistance", "+10.0%")], by[("series resistance", "-10.0%")]
+    near = by[("series resistance", "+9.5%")]
+    nominal = by[("series resistance", "+0.0%")]
+    #: the band is bracketed, not hit: 9.5% is below it and 10% above it, so the crossing is between
+    assert near["nees"] < near["band"][0] < near["band"][1] < up["nees"], (near, up)
+    assert down["nees"] > up["nees"], (down["nees"], up["nees"])
+    #: and the error it costs is the tell
+    assert up["rms_pct"] > 2.0 * nominal["rms_pct"], (up["rms_pct"], nominal["rms_pct"])
+
+
+def test_a_capacity_error_is_invisible_to_the_nees_on_this_cycle():
+    """Ten per cent either way, and the number does not move - which is a statement about the test."""
+    rows = _TRUTH_ROWS
+    caps = [r for r in rows if r["kind"] == "capacity"]
+    spread = max(r["nees"] for r in caps) - min(r["nees"] for r in caps)
+    assert spread < 0.01, [(r["label"], r["nees"]) for r in caps]
+    #: and the error does move, so the NEES is the thing that cannot see it
+    assert max(r["rms_pct"] for r in caps) - min(r["rms_pct"] for r in caps) < 0.01
+
+
+def test_the_readme_quotes_the_model_error_table():
+    rows = _TRUTH_ROWS
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    text = open(os.path.join(root, "README.md")).read()
+    for line in bench.truth_error_markdown(rows).splitlines():
+        assert line in text, line

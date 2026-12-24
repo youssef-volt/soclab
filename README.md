@@ -195,13 +195,68 @@ the one thing this repository cannot test - the estimators are checked against t
 generates the data, so a model error is invisible here, and that is the Limits' first bullet rather
 than a fourth candidate. Naming it is where this file stops.
 
+## What model error it would take, which is the one thing this file cannot otherwise test
+
+The Limits say it plainly: the estimators are checked against the model that generates the data, so a
+model error is invisible here, and that is the failure this repository cannot catch. It can be priced
+though, and pricing it turns out to say something the NEES alone does not.
+
+The method is the other way round from every section above. Those move the filter's assumptions; this
+moves the cell. The record is generated with a series resistance, a capacity or an OCV curve that
+differs from the one the filter was given, the filter runs with its own nominal parameters, and the
+question is how large that difference has to be to move the NEES from 0.309 into its own band.
+
+<!-- truth_error:start -->
+| the truth's model error | NEES | the band | inside it | RMS error |
+| --- | ---: | --- | :---: | ---: |
+| series resistance -50.0% | 45.325 | 1.98 to 2.02 | no | 2.988% |
+| series resistance -20.0% | 7.510 | 1.98 to 2.02 | no | 1.230% |
+| series resistance -10.0% | 2.123 | 1.98 to 2.02 | no | 0.657% |
+| series resistance -5.0% | 0.771 | 1.98 to 2.02 | no | 0.398% |
+| series resistance +0.0% | 0.309 | 1.98 to 2.02 | no | 0.253% |
+| series resistance +2.0% | 0.374 | 1.98 to 2.02 | no | 0.277% |
+| series resistance +5.0% | 0.736 | 1.98 to 2.02 | no | 0.388% |
+| series resistance +8.0% | 1.418 | 1.98 to 2.02 | no | 0.539% |
+| series resistance +9.0% | 1.716 | 1.98 to 2.02 | no | 0.593% |
+| series resistance +9.5% | 1.878 | 1.98 to 2.02 | no | 0.620% |
+| series resistance +10.0% | 2.049 | 1.98 to 2.02 | no | 0.648% |
+| series resistance +20.0% | 7.324 | 1.98 to 2.02 | no | 1.229% |
+| series resistance +50.0% | 44.209 | 1.98 to 2.02 | no | 3.048% |
+| capacity -10.0% | 0.310 | 1.98 to 2.02 | no | 0.256% |
+| capacity -5.0% | 0.309 | 1.98 to 2.02 | no | 0.254% |
+| capacity +0.0% | 0.309 | 1.98 to 2.02 | no | 0.253% |
+| capacity +5.0% | 0.310 | 1.98 to 2.02 | no | 0.252% |
+| capacity +10.0% | 0.312 | 1.98 to 2.02 | no | 0.252% |
+| OCV offset -20 mV | 19.865 | 1.98 to 2.02 | no | 2.052% |
+| OCV offset -10 mV | 5.209 | 1.98 to 2.02 | no | 1.047% |
+| OCV offset +0 mV | 0.309 | 1.98 to 2.02 | no | 0.253% |
+| OCV offset +10 mV | 5.212 | 1.98 to 2.02 | no | 1.040% |
+| OCV offset +20 mV | 19.967 | 1.98 to 2.02 | no | 2.028% |
+
+The nominal row is the control: with no model error at all the filter reads 0.309 against a
+band of 1.98 to 2.02, which is the gap the section above reported. The sweep brackets the
+error that would close it: nine and a half per cent in the series resistance reads 1.878,
+below the band, and ten per cent reads 2.049, above it - so a model error between those two
+puts the NEES inside. That is the uncomfortable answer, and it is about the test rather than
+the filter: the NEES cannot tell conservative tuning from a nine per cent resistance error.
+What can tell them apart is the error the model error costs - 0.648% at the ten per cent row
+against the nominal 0.253% - and the published filter's error is the small one. A capacity
+error, on the other hand, this test cannot see at all: ten per cent either way moves the
+NEES by 0.003, from 0.309 to 0.312, because this cycle's net charge is small enough that the
+capacity barely changes the trajectory.
+<!-- truth_error:end -->
+
 ## Limits
 
 - **A model, not a cell.** The equivalent circuit is the one a BMS assumes, not one fitted to a
   measured cell: no hysteresis, no temperature, no aging, and an OCV curve that is a cubic rather than
   a table. The estimators are checked against the model that generates the data, so a model error is
-  invisible here - which is exactly the failure this repository cannot catch, and the reason the
-  sections above are about the covariance rather than about the accuracy.
+  invisible here - which is why the sections above are about the covariance rather than about the
+  accuracy. It is priced now (`truth_error_rows`, the section below), and the answer is uncomfortable
+  for the test rather than for the filter: a model error of between nine and ten per cent in the
+  series resistance puts the NEES inside its band, so the gap is not evidence of conservative tuning
+  on its own. What separates them is the RMS error - 0.648% at the ten per cent row against the
+  nominal 0.253% - and a capacity error is invisible to the NEES altogether.
 - **One drive cycle, one step.** An hour at 1 s with one rest and one regen burst. A real duty has
   many rests and the filter's behaviour at each is a different problem; nothing here is a claim about
   a duty this file does not run.

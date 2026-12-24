@@ -164,6 +164,8 @@ whiteness of the innovations rather than by how smooth the line looks.</p>
 """ + table(r_scale_markdown(data["r_scale"])) + """
 <h2>The capacity the filter was told</h2>
 """ + table(capacity_markdown(data["capacity"])) + """
+<h2>What model error it would take</h2>
+""" + table(truth_error_markdown(data["truth_error"])) + """
 </main></body></html>
 """
     (DOCS / "index.html").write_text(html)
@@ -202,13 +204,109 @@ def main():
     replace_block("r_scale", r_scale_markdown(r_rows))
     replace_block("capacity", capacity_markdown(cap_rows))
     replace_block("conservatism", conservatism_markdown(cons))
+    truth_err = truth_error_rows()
+    data["truth_error"] = truth_err
+    replace_block("truth_error", truth_error_markdown(truth_err))
     page(data)
     print(error_markdown(errs)); print()
     print(nees_markdown(nees_rows)); print()
     print(r_scale_markdown(r_rows)); print()
     print(capacity_markdown(cap_rows)); print()
-    print(conservatism_markdown(cons))
+    print(conservatism_markdown(cons)); print()
+    print(truth_error_markdown(truth_err))
     return data
+
+
+#: the model errors a real cell would carry and this one does not: the truth is generated with them
+#: and the filter is run with its own nominal parameters, so what moves is the model and not the tuning
+TRUTH_R0_SCALES = (0.5, 0.8, 0.9, 0.95, 1.0, 1.02, 1.05, 1.08, 1.09, 1.095, 1.10, 1.2, 1.5)
+TRUTH_CAPACITY_SCALES = (0.90, 0.95, 1.0, 1.05, 1.10)
+TRUTH_OCV_OFFSETS_V = (-0.020, -0.010, 0.0, 0.010, 0.020)
+
+
+def truth_error_run(seed, r0_scale=1.0, capacity_scale=1.0, ocv_offset_v=0.0):
+    """One run against a truth that is not the model the filter was given.
+
+    The filter is the published one, with its own parameters; only the record it is handed was made by
+    a different cell. That is the failure the Limits say this repository cannot catch, so it is priced
+    rather than disclaimed.
+    """
+    current = M.drive_cycle(N_STEPS)
+    truth = M.simulate(current, r0=M.R0_OHM * r0_scale,
+                       capacity_ah=M.CAPACITY_AH * capacity_scale)
+    if ocv_offset_v:
+        truth["vterm"] = truth["vterm"] + ocv_offset_v
+    sensors = F.sensor_stream(truth, seed=seed)
+    out = F.ekf(sensors["vterm"], sensors["current"], r_ohm=sensors["sigma_v"] ** 2)
+    return truth, sensors, out
+
+
+def truth_error_nees(r0_scale=1.0, capacity_scale=1.0, ocv_offset_v=0.0, n_runs=10):
+    """The NEES and the error when the truth carries that model error."""
+    scores, errs = [], []
+    for seed in range(n_runs):
+        truth, _sensors, out = truth_error_run(seed, r0_scale, capacity_scale, ocv_offset_v)
+        scores.append(S.nees(out["z"] - truth["z"], out["pzz"]))
+        errs.append(out["z"] - truth["z"])
+    all_scores = np.concatenate(scores)
+    return {"nees": float(np.mean(all_scores)), "band": S.nees_band(len(all_scores)),
+            "rms_pct": 100.0 * float(np.sqrt(np.mean(np.concatenate(errs) ** 2))),
+            "n_samples": len(all_scores)}
+
+
+def truth_error_rows():
+    """What model error it would take to move the filter's own NEES into its own band."""
+    rows = []
+    for scale in TRUTH_R0_SCALES:
+        r = truth_error_nees(r0_scale=scale)
+        rows.append({"kind": "series resistance", "setting": scale, "label": "%+.1f%%" % (100 * (scale - 1)),
+                     "nees": r["nees"], "band": r["band"], "rms_pct": r["rms_pct"]})
+    for scale in TRUTH_CAPACITY_SCALES:
+        r = truth_error_nees(capacity_scale=scale)
+        rows.append({"kind": "capacity", "setting": scale, "label": "%+.1f%%" % (100 * (scale - 1)),
+                     "nees": r["nees"], "band": r["band"], "rms_pct": r["rms_pct"]})
+    for offset in TRUTH_OCV_OFFSETS_V:
+        r = truth_error_nees(ocv_offset_v=offset)
+        rows.append({"kind": "OCV offset", "setting": offset, "label": "%+.0f mV" % (1000 * offset),
+                     "nees": r["nees"], "band": r["band"], "rms_pct": r["rms_pct"]})
+    for row in rows:
+        lo, hi = row["band"]
+        row["inside"] = bool(lo <= row["nees"] <= hi)
+    return rows
+
+
+def truth_error_markdown(rows) -> str:
+    import textwrap
+    out = ["| the truth's model error | NEES | the band | inside it | RMS error |",
+           "| --- | ---: | --- | :---: | ---: |"]
+    for r in rows:
+        out.append("| %s %s | %.3f | %.2f to %.2f | %s | %.3f%% |" % (
+            r["kind"], r["label"], r["nees"], r["band"][0], r["band"][1],
+            "yes" if r["inside"] else "no", r["rms_pct"]))
+    out.append("")
+    by = {(r["kind"], r["label"]): r for r in rows}
+    nominal = by[("series resistance", "+0.0%")]
+    below = by[("series resistance", "+9.5%")]
+    above = by[("series resistance", "+10.0%")]
+    caps = [r for r in rows if r["kind"] == "capacity"]
+    cap_lo = min(caps, key=lambda r: r["nees"])
+    cap_hi = max(caps, key=lambda r: r["nees"])
+    out.append(textwrap.fill(
+        "The nominal row is the control: with no model error at all the filter reads %.3f against a "
+        "band of %.2f to %.2f, which is the gap the section above reported. The sweep brackets the "
+        "error that would close it: nine and a half per cent in the series resistance reads %.3f, below "
+        "the band, and ten per cent reads %.3f, above it - so a model error between those two puts the "
+        "NEES inside. That is the uncomfortable answer, and it is about the test rather than the "
+        "filter: the NEES cannot tell conservative tuning from a nine per cent resistance error. What "
+        "can tell them apart is the error the model error costs - %.3f%% at the ten per cent row "
+        "against the nominal %.3f%% - and the published filter's error is the small one. A capacity "
+        "error, on the other hand, this test cannot see at all: ten per cent either way moves the NEES "
+        "by %.3f, from %.3f to %.3f, because this cycle's net charge is small enough that the capacity "
+        "barely changes the trajectory."
+        % (nominal["nees"], nominal["band"][0], nominal["band"][1], below["nees"], above["nees"],
+           above["rms_pct"], nominal["rms_pct"], cap_hi["nees"] - cap_lo["nees"],
+           cap_lo["nees"], cap_hi["nees"]), width=92))
+    return chr(10).join(out)
 
 
 #: the current sensor's own noise, A - the shunt and the ADC, and the number the filter ignores
