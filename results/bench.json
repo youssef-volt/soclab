@@ -365,5 +365,43 @@
    "claimed_pct": 1.1227071609735546,
    "capacity_scale": 0.9
   }
+ ],
+ "conservatism": [
+  {
+   "candidate": "the published filter",
+   "detail": "as it is tuned",
+   "share_of_q": null,
+   "nees": 0.3112806817617641,
+   "band": [
+    1.985417616962865,
+    2.0146350025638373
+   ],
+   "rms_pct": 0.25369096879648967,
+   "inside": false
+  },
+  {
+   "candidate": "the current as an exact input",
+   "detail": "sigma_i^2 B B'",
+   "share_of_q": 5.946422586328886e-06,
+   "nees": 0.3112798738431615,
+   "band": [
+    1.985417616962865,
+    2.0146350025638373
+   ],
+   "rms_pct": 0.2536908619300874,
+   "inside": false
+  },
+  {
+   "candidate": "the OCV linearised",
+   "detail": "0.5 (h2 pzz)^2 in S",
+   "share_of_q": 7.080499999999996e-09,
+   "nees": 0.31128042343568907,
+   "band": [
+    1.985417616962865,
+    2.0146350025638373
+   ],
+   "rms_pct": 0.25369090951301326,
+   "inside": false
+  }
  ]
 }

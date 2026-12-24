@@ -39,12 +39,18 @@ def ocv_inversion(vterm, current, r0=M.R0_OHM, v_rc=0.0):
 
 def ekf(vterm, current, z0=0.90, v0=0.0, capacity_ah=M.CAPACITY_AH, r0=M.R0_OHM,
         r1=M.R1_OHM, tau=M.TAU_S, dt=M.DT_S, q_z=2e-6, q_v=1e-6, r_ohm=1e-4,
-        p0_z=1e-6, p0_v=1e-8, linear_ocv=False):
+        p0_z=1e-6, p0_v=1e-8, linear_ocv=False, curvature=False, sigma_i_a=None):
     """The extended Kalman filter on the two states, with its covariance.
 
     ``linear_ocv`` replaces the OCV slope by a constant, which makes the filter a linear Kalman filter
     on a wrong model - the control that says whether the linearisation is what is being tested or the
     covariance bookkeeping is.
+
+    ``curvature`` adds the second-order term the linearisation drops to the innovation variance: with
+    ``dz ~ N(0, pzz)`` the OCV error is ``0.5 h2 dz^2``, whose variance is ``0.5 (h2 pzz)^2``, so the
+    filter's ``S`` is too small by that much if the term matters. ``sigma_i_a`` puts the current
+    sensor's own noise into the process covariance, as ``sigma_i^2 B B'`` - the other candidate the
+    Limits name, since the current enters the state as an exact input.
 
     Returns the estimate, its covariance, the innovations and their variances.
     """
@@ -62,6 +68,10 @@ def ekf(vterm, current, z0=0.90, v0=0.0, capacity_ah=M.CAPACITY_AH, r0=M.R0_OHM,
     F = np.array([[1.0, 0.0], [0.0, decay]])
     B = np.array([-dt / (3600.0 * capacity_ah), r1 * (1.0 - decay)])
     Qd = np.array([[q_z, 0.0], [0.0, q_v]])
+    if sigma_i_a is not None:
+        #: the current is not an exact input: its noise enters the state through B, and a filter that
+        #: leaves it out of Q is claiming the input is perfect
+        Qd = Qd + (sigma_i_a ** 2) * np.outer(B, B)
     slope = float(M.docv_dz(float(z0))) if linear_ocv else None
     for k in range(n):
         x = F @ x + B * current[k]
@@ -71,6 +81,11 @@ def ekf(vterm, current, z0=0.90, v0=0.0, capacity_ah=M.CAPACITY_AH, r0=M.R0_OHM,
         predicted = M.ocv(x[0]) - x[1] - r0 * current[k]
         y = vterm[k] - predicted
         S = float(H @ P @ H) + r_ohm
+        if curvature:
+            #: the term the linearisation drops: the OCV's curvature turns a state variance into an
+            #: innovation variance, and it is not in H P H'
+            h2 = 2.0 * M.OCV_COEFFS[2] + 6.0 * M.OCV_COEFFS[3] * x[0]
+            S = S + 0.5 * (h2 * P[0, 0]) ** 2
         K = (P @ H) / S
         x = x + K * y
         P = P - np.outer(K, H @ P)

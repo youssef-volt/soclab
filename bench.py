@@ -3,6 +3,7 @@
 Nothing is cached: run this and `git status` has to be empty, which is the only check that the tables
 in the README are the ones the code produces now.
 """
+import math
 import json
 import pathlib
 
@@ -192,18 +193,85 @@ def main():
             r = mc(q_z=q, capacity_ah=scale * M.CAPACITY_AH)
             r["capacity_scale"] = scale
             cap_rows.append(r)
-    data = {"error": errs, "nees": nees_rows, "r_scale": r_rows, "capacity": cap_rows}
+    cons = conservatism_rows()
+    data = {"error": errs, "nees": nees_rows, "r_scale": r_rows, "capacity": cap_rows,
+            "conservatism": cons}
     (RES / "bench.json").write_text(json.dumps(data, indent=1))
     replace_block("error", error_markdown(errs))
     replace_block("nees", nees_markdown(nees_rows))
     replace_block("r_scale", r_scale_markdown(r_rows))
     replace_block("capacity", capacity_markdown(cap_rows))
+    replace_block("conservatism", conservatism_markdown(cons))
     page(data)
     print(error_markdown(errs)); print()
     print(nees_markdown(nees_rows)); print()
     print(r_scale_markdown(r_rows)); print()
-    print(capacity_markdown(cap_rows))
+    print(capacity_markdown(cap_rows)); print()
+    print(conservatism_markdown(cons))
     return data
+
+
+#: the current sensor's own noise, A - the shunt and the ADC, and the number the filter ignores
+SIGMA_I_A = 0.005
+
+
+def conservatism_rows(sigma_i_a: float = SIGMA_I_A, q_z: float = 2e-6, q_v: float = 1e-6):
+    """The two candidates the Limits name for the filter's conservatism, priced one at a time.
+
+    The Limits end on a measured gap rather than a diagnosis: told the sensor's real noise the filter
+    is nearly nine times better than it says, and the tuning that makes it honest is fifty to seventy
+    times quieter than the sensor. Two candidates are named - the current treated as an exact input,
+    and the OCV curve linearised at every step - and neither was priced. This prices both.
+
+    The first is arithmetic before it is a simulation. The current enters the state through ``B``, so
+    its noise contributes ``sigma_i^2 B B'`` to the process covariance, and the question is how that
+    compares with the ``q_z`` and ``q_v`` the filter is given. The second is the term the
+    linearisation drops: ``0.5 h2 dz^2``, whose variance goes into the innovation covariance the
+    filter computes, so the filter's ``S`` is too small by it and its gain too large - which makes it
+    less conservative, not more, if the term is significant.
+
+    Both are then run: the NEES of the filter as published, with the current's noise in Q, and with the
+    curvature in S, over the same seeds and the same drive cycle.
+    """
+    dt, cap = M.DT_S, M.CAPACITY_AH
+    decay = math.exp(-dt / M.TAU_S)
+    b_z = -dt / (3600.0 * cap)
+    b_v = M.R1_OHM * (1.0 - decay)
+    q_from_i_z = (sigma_i_a * b_z) ** 2
+    q_from_i_v = (sigma_i_a * b_v) ** 2
+    rows = [{"candidate": "the published filter", "detail": "as it is tuned",
+             "share_of_q": None, "nees": mc(q_z=q_z)["nees"], "band": mc(q_z=q_z)["band"],
+             "rms_pct": mc(q_z=q_z)["rms_pct"]},
+            {"candidate": "the current as an exact input", "detail": "sigma_i^2 B B'",
+             "share_of_q": max(q_from_i_z / q_z, q_from_i_v / q_v),
+             "nees": mc(q_z=q_z, sigma_i_a=sigma_i_a)["nees"],
+             "band": mc(q_z=q_z)["band"], "rms_pct": mc(q_z=q_z, sigma_i_a=sigma_i_a)["rms_pct"]},
+            {"candidate": "the OCV linearised", "detail": "0.5 (h2 pzz)^2 in S",
+             "share_of_q": 0.5 * ((2.0 * M.OCV_COEFFS[2] + 6.0 * M.OCV_COEFFS[3] * 0.90) * 1e-6) ** 2
+             / 1e-4,
+             "nees": mc(q_z=q_z, curvature=True)["nees"], "band": mc(q_z=q_z)["band"],
+             "rms_pct": mc(q_z=q_z, curvature=True)["rms_pct"]}]
+    for r in rows:
+        lo, hi = r["band"]
+        r["inside"] = bool(lo <= r["nees"] <= hi)
+    return rows
+
+
+def conservatism_table(rows) -> str:
+    """The table on its own, for the page."""
+    return "\n".join([ln for ln in conservatism_markdown(rows).splitlines() if ln.startswith("|")])
+
+
+def conservatism_markdown(rows) -> str:
+    out = ["| the candidate | what it adds | its share of what it is compared with "
+           "| the NEES it leaves | inside the band? | the RMS error |",
+           "| --- | --- | ---: | ---: | :--- | ---: |"]
+    for r in rows:
+        out.append("| %s | %s | %s | %.3f | %s | %.3f%% |" % (
+            r["candidate"], r["detail"],
+            "%.1e" % r["share_of_q"] if r["share_of_q"] is not None else "-",
+            r["nees"], "yes" if r["inside"] else "no", r["rms_pct"]))
+    return "\n".join(out)
 
 
 if __name__ == "__main__":

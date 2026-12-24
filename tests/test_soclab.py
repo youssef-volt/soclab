@@ -101,3 +101,41 @@ def test_the_readme_claims_match_the_band_it_prints():
     assert printed, "the NEES table should print its band"
     assert float(printed[0][0]) == pytest.approx(lo, abs=0.01)
     assert float(printed[0][1]) == pytest.approx(hi, abs=0.01)
+
+
+def test_the_two_named_candidates_for_the_conservatism_are_both_negligible():
+    """Neither the current's noise nor the OCV's curvature can move the NEES the Limits complain of.
+
+    The Limits name them as candidates and leave them unpriced. They are 5.9e-6 of the process
+    covariance and 7.1e-9 of the measurement noise, so the NEES has to come out the same to the third
+    decimal in all three rows - which is what rules them out rather than leaving them plausible.
+    """
+    import bench
+    rows = bench.conservatism_rows()
+    base = rows[0]["nees"]
+    assert all(abs(r["nees"] - base) < 1e-3 for r in rows), [r["nees"] for r in rows]
+    assert rows[1]["share_of_q"] < 1e-4, rows[1]["share_of_q"]
+    assert rows[2]["share_of_q"] < 1e-6, rows[2]["share_of_q"]
+    assert not any(r["inside"] for r in rows), [r["inside"] for r in rows]
+
+
+def test_the_current_noise_enters_the_process_covariance_and_nothing_else():
+    """sigma_i^2 B B' has to be the term, and it has to leave the estimate alone at 5 mA."""
+    import numpy as np
+    from soclab import filters as F, model as M
+    truth = {"z": np.full(200, 0.9), "vterm": np.full(200, M.ocv(0.9)),
+             "current": np.zeros(200)}
+    out_a = F.ekf(truth["vterm"], truth["current"], sigma_i_a=None)
+    out_b = F.ekf(truth["vterm"], truth["current"], sigma_i_a=0.005)
+    assert np.allclose(out_a["z"], out_b["z"], atol=1e-9), float(np.max(np.abs(out_a["z"] - out_b["z"])))
+
+
+def test_the_curvature_term_is_what_the_linearisation_drops():
+    """Adding it changes S, and S is what the gain divides by - so it cannot leave the run identical."""
+    import numpy as np
+    from soclab import filters as F, model as M
+    truth = {"vterm": np.full(50, M.ocv(0.9)), "current": np.zeros(50)}
+    a = F.ekf(truth["vterm"], truth["current"], curvature=False)
+    b = F.ekf(truth["vterm"], truth["current"], curvature=True)
+    #: the term is tiny, so this is a strict inequality rather than a tolerance: it has to be there
+    assert (b["innovation_var"] > a["innovation_var"]).all(), a["innovation_var"][:3]

@@ -155,6 +155,46 @@ counter's own rows are where the capacity error shows, because nothing corrects 
 
 
 
+## The two candidates for the filter's conservatism, priced and both ruled out
+
+The Limits end on a measured gap rather than a diagnosis: told the sensor's real noise the filter is
+conservative, and the tuning that makes it honest is fifty to seventy times quieter than the sensor
+actually is. Two candidates are named there - the current treated as an exact input when it carries
+5 mA of noise, and the OCV curve linearised at every step - and neither was priced. This prices both.
+
+The first is arithmetic before it is a simulation. The current enters the state through `B`, so its
+noise contributes `sigma_i^2 B B'` to the process covariance, and the question is how that compares
+with the `q_z` and `q_v` the filter is given. The second is the term the linearisation drops:
+`0.5 h2 dz^2`, whose variance goes into the innovation covariance the filter computes, so the filter's
+`S` is too small by it. Both are then run - the same seeds, the same drive cycle, the same NEES.
+
+```bash
+python3 -c "import bench; print(bench.conservatism_markdown(bench.conservatism_rows()))"
+```
+```
+<!-- conservatism:start -->
+| the candidate | what it adds | its share of what it is compared with | the NEES it leaves | inside the band? | the RMS error |
+| --- | --- | ---: | ---: | :--- | ---: |
+| the published filter | as it is tuned | - | 0.311 | no | 0.254% |
+| the current as an exact input | sigma_i^2 B B' | 5.9e-06 | 0.311 | no | 0.254% |
+| the OCV linearised | 0.5 (h2 pzz)^2 in S | 7.1e-09 | 0.311 | no | 0.254% |
+<!-- conservatism:end -->
+```
+
+Both are ruled out, and not narrowly. The current's noise is 5.9e-6 of the process covariance the
+filter is handed: at 5 mA through `dt / (3600 C)` it moves the charge state by 3e-9 per step, which is
+five orders of magnitude below the `q_z` the table above sweeps. The curvature term is 7.1e-9 of the
+measurement noise, because the state variance is around 1e-6 in charge and the OCV's curvature is
+about one, so the second-order term is a picovolt against a ten-millivolt sensor. Neither moves the
+NEES at all: it stays at 0.311 in all three rows, which is outside the band and is where the file
+already knew it was.
+
+So the conservatism is not the input noise and it is not the linearisation, and the section says that
+rather than leaving both candidates standing as plausible. What is left is the model itself, which is
+the one thing this repository cannot test - the estimators are checked against the model that
+generates the data, so a model error is invisible here, and that is the Limits' first bullet rather
+than a fourth candidate. Naming it is where this file stops.
+
 ## Limits
 
 - **A model, not a cell.** The equivalent circuit is the one a BMS assumes, not one fitted to a
@@ -173,9 +213,14 @@ counter's own rows are where the capacity error shows, because nothing corrects 
   across runs in the way the band assumes.
 - **Why the filter is conservative is not explained here.** Told the sensor's real noise, it is nearly
   nine times better than it says it is, and the tuning that makes it honest is fifty to seventy times
-  quieter than the sensor actually is. Two candidates are named in the section above - the current
-  treated as an exact input when it carries 5 mA of noise, and the OCV curve linearised at every step -
-  and neither is priced, so this is a measured gap rather than a diagnosis.
+  quieter than the sensor actually is. Two candidates were named for that - the current treated as an
+  exact input when it carries 5 mA of noise, and the OCV curve linearised at every step - and both are
+  priced in the section below (`conservatism_rows`) and both are ruled out: the current's noise is
+  5.9e-6 of the process covariance the filter is handed and the curvature term is 7.1e-9 of the
+  measurement noise, so neither moves the NEES at all (0.311 in all three rows). The conservatism is
+  therefore not the input noise and not the linearisation, and what is left is the model itself -
+  which is the first bullet, and the one thing a repository whose estimators are checked against the
+  model that generates their data cannot test.
 
 ## Licence
 
