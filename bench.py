@@ -166,6 +166,8 @@ whiteness of the innovations rather than by how smooth the line looks.</p>
 """ + table(capacity_markdown(data["capacity"])) + """
 <h2>What model error it would take</h2>
 """ + table(truth_error_markdown(data["truth_error"])) + """
+<h2>A resistance that ages under the filter</h2>
+""" + table(aging_markdown(data["aging"])) + """
 </main></body></html>
 """
     (DOCS / "index.html").write_text(html)
@@ -207,6 +209,9 @@ def main():
     truth_err = truth_error_rows()
     data["truth_error"] = truth_err
     replace_block("truth_error", truth_error_markdown(truth_err))
+    aging = aging_rows()
+    data["aging"] = aging
+    replace_block("aging", aging_markdown(aging))
     page(data)
     print(error_markdown(errs)); print()
     print(nees_markdown(nees_rows)); print()
@@ -252,6 +257,80 @@ def truth_error_nees(r0_scale=1.0, capacity_scale=1.0, ocv_offset_v=0.0, n_runs=
     return {"nees": float(np.mean(all_scores)), "band": S.nees_band(len(all_scores)),
             "rms_pct": 100.0 * float(np.sqrt(np.mean(np.concatenate(errs) ** 2))),
             "n_samples": len(all_scores)}
+
+
+#: how much the truth's series resistance rises over the hour, as a fraction of its start
+AGING_GROWTH = (0.0, 0.05, 0.10, 0.15, 0.20, 0.30, 0.50)
+#: segments the hour is cut into for the rising resistance - the truth is exact inside each, and the
+#: step at a boundary is one 1 s sample of the record the filter never sees
+AGING_SEGMENTS = 12
+
+
+def aging_run(seed, growth):
+    """One run against a truth whose resistance rises over the hour, which the filter's model does not.
+
+    The Limits say a pack whose resistance rises as it ages changes the voltage the filter sees, and
+    the filter would read that as a state-of-charge error. This is that record: the truth is
+    integrated in twelve segments with ``r0`` climbing linearly from its nominal value to
+    ``r0 (1 + growth)``, carried forward in state, and the published filter is handed the result with
+    its own constant ``r0``.
+    """
+    current = M.drive_cycle(N_STEPS)
+    n = len(current)
+    step = n // AGING_SEGMENTS
+    z = np.empty(n)
+    v = np.empty(n)
+    vterm = np.empty(n)
+    z0, v0 = 0.90, 0.0
+    for k in range(AGING_SEGMENTS):
+        lo = k * step
+        hi = n if k == AGING_SEGMENTS - 1 else (k + 1) * step
+        share = k / float(AGING_SEGMENTS - 1)
+        r0 = M.R0_OHM * (1.0 + growth * share)
+        seg = M.simulate(current[lo:hi], z0=z0, v0=v0, r0=r0)
+        z[lo:hi] = seg["z"]
+        v[lo:hi] = seg["v"]
+        vterm[lo:hi] = seg["vterm"]
+        z0, v0 = float(seg["z"][-1]), float(seg["v"][-1])
+    truth = {"z": z, "v": v, "vterm": vterm, "current": current}
+    sensors = F.sensor_stream(truth, seed=seed)
+    out = F.ekf(sensors["vterm"], sensors["current"], r_ohm=sensors["sigma_v"] ** 2)
+    return truth, sensors, out
+
+
+def aging_nees(growth, n_runs=10):
+    scores, errs, finals = [], [], []
+    for seed in range(n_runs):
+        truth, _sensors, out = aging_run(seed, growth)
+        scores.append(S.nees(out["z"] - truth["z"], out["pzz"]))
+        errs.append(out["z"] - truth["z"])
+        finals.append(abs(float(out["z"][-1] - truth["z"][-1])))
+    all_scores = np.concatenate(scores)
+    return {"nees": float(np.mean(all_scores)), "band": S.nees_band(len(all_scores)),
+            "rms_pct": 100.0 * float(np.sqrt(np.mean(np.concatenate(errs) ** 2))),
+            "final_pct": 100.0 * float(np.mean(finals))}
+
+
+def aging_rows(growths=AGING_GROWTH):
+    rows = []
+    for growth in growths:
+        r = aging_nees(growth)
+        lo, hi = r["band"]
+        rows.append({"growth": growth, "nees": r["nees"], "band": r["band"],
+                     "inside": bool(lo <= r["nees"] <= hi), "rms_pct": r["rms_pct"],
+                     "final_pct": r["final_pct"]})
+    return rows
+
+
+def aging_markdown(rows) -> str:
+    import textwrap
+    out = ["| the resistance rises over the hour by | NEES | the band | inside it | RMS error | error at the end |",
+           "| ---: | ---: | --- | :---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %+.0f%% | %.3f | %.2f to %.2f | %s | %.3f%% | %.3f%% |" % (
+            100.0 * r["growth"], r["nees"], r["band"][0], r["band"][1],
+            "yes" if r["inside"] else "no", r["rms_pct"], r["final_pct"]))
+    return "\n".join(out)
 
 
 def truth_error_rows():

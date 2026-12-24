@@ -246,6 +246,45 @@ NEES by 0.003, from 0.309 to 0.312, because this cycle's net charge is small eno
 capacity barely changes the trajectory.
 <!-- truth_error:end -->
 
+## A resistance that ages under the filter, which is the other half of the same limit
+
+The section above moves the cell and holds it still: one resistance, wrong by a fixed amount, for the
+whole hour. The Limits say the other thing that happens to a real pack is that the resistance rises as
+it ages, and the filter would read that as a state-of-charge error. So let the truth's resistance
+climb: the record is integrated in twelve segments with `r0` rising linearly to `r0 (1 + growth)`, the
+state carried forward across each boundary, and the published filter handed the result with its own
+constant `r0`.
+
+```bash
+python3 -c "import bench; print(bench.aging_markdown(bench.aging_rows()))"
+```
+```
+<!-- aging:start -->
+| the resistance rises over the hour by | NEES | the band | inside it | RMS error | error at the end |
+| ---: | ---: | --- | :---: | ---: | ---: |
+| +0% | 0.310 | 1.98 to 2.02 | no | 0.253% | 0.182% |
+| +5% | 0.432 | 1.98 to 2.02 | no | 0.303% | 0.262% |
+| +10% | 0.834 | 1.98 to 2.02 | no | 0.428% | 0.571% |
+| +15% | 1.517 | 1.98 to 2.02 | no | 0.581% | 0.897% |
+| +20% | 2.481 | 1.98 to 2.02 | no | 0.747% | 1.224% |
+| +30% | 5.246 | 1.98 to 2.02 | no | 1.091% | 1.877% |
+| +50% | 14.127 | 1.98 to 2.02 | no | 1.798% | 3.186% |
+<!-- aging:end -->
+```
+
+The first row is the control and it has to be the nominal run: at zero growth the NEES is 0.310 and
+the RMS error 0.253%, which is the number every other table in this file quotes, so the segmentation
+is not costing anything. From there the drift is priced. A pack whose resistance rises 17% over the
+hour is where the NEES reaches its own band's lower edge - so the honest reading of the table above
+is that a *drifting* resistance of nearly twice the fixed error it took (9.5%) is what a NEES test
+would catch, because the drift starts at zero and the filter has most of the hour to be nearly right.
+
+What it costs in state of charge is the column that matters: 0.57% at a ten per cent rise, 1.22% at
+twenty and 3.19% at fifty, against the 0.182% the control ends on. So the Limits' sentence is
+measurable rather than a caveat: an aging pack does not show up as an aging pack, it shows up as a
+state-of-charge error that grows through the run, and the filter has no way to tell the two apart
+because its model has one resistance and the cell has a different one every month.
+
 ## Limits
 
 - **A model, not a cell.** The equivalent circuit is the one a BMS assumes, not one fitted to a
@@ -262,7 +301,9 @@ capacity barely changes the trajectory.
   a duty this file does not run.
 - **No temperature and no aging.** The capacity error is put in by hand rather than evolved, and the
   resistance is constant. A pack whose resistance rises as it ages changes the voltage the filter sees,
-  and the filter would read that as a state-of-charge error.
+  and the filter would read that as a state-of-charge error - which is priced in the section above
+  (`aging_rows`): a rise of 17% over the hour is where the NEES reaches its own band, and it ends the
+  hour 1% out in state of charge. Temperature is still absent.
 - **The NEES band is approximate.** Wilson-Hilferty on the chi-square quantiles, good to a fraction of
   a percent at these counts, and the runs share one drive cycle, so the samples are not independent
   across runs in the way the band assumes.

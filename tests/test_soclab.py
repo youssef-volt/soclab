@@ -185,3 +185,35 @@ def test_the_readme_quotes_the_model_error_table():
     text = open(os.path.join(root, "README.md")).read()
     for line in bench.truth_error_markdown(rows).splitlines():
         assert line in text, line
+
+
+# --- a resistance that ages under the filter ---------------------------------------------
+_AGING = bench.aging_rows()
+
+
+def test_a_zero_growth_is_the_nominal_run():
+    """The control: cut the hour into segments with a constant resistance and nothing moves."""
+    zero = _AGING[0]
+    assert zero["growth"] == 0.0
+    assert abs(zero["rms_pct"] - 0.253) < 0.005, zero["rms_pct"]
+    assert abs(zero["nees"] - 0.310) < 0.005, zero["nees"]
+
+
+def test_the_drift_costs_state_of_charge_and_the_nees_both():
+    assert all(b["nees"] > a["nees"] for a, b in zip(_AGING, _AGING[1:]))
+    assert all(b["final_pct"] > a["final_pct"] for a, b in zip(_AGING, _AGING[1:]))
+
+
+def test_a_drifting_resistance_has_to_be_larger_than_a_fixed_one_to_reach_the_band():
+    """The fixed error that reaches the band is 9.5%; a drift that starts at zero needs more."""
+    band_lo = _AGING[0]["band"][0]
+    reached = [r for r in _AGING if r["nees"] >= band_lo]
+    assert reached, [(r["growth"], r["nees"]) for r in _AGING]
+    assert reached[0]["growth"] > 0.095, reached[0]
+
+
+def test_the_readme_quotes_the_aging_table():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    text = open(os.path.join(root, "README.md")).read()
+    for line in bench.aging_markdown(_AGING).splitlines():
+        assert line in text, line
