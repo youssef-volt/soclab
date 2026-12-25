@@ -285,6 +285,48 @@ measurable rather than a caveat: an aging pack does not show up as an aging pack
 state-of-charge error that grows through the run, and the filter has no way to tell the two apart
 because its model has one resistance and the cell has a different one every month.
 
+## A duty with many rests, which the file's own cycle does not have
+
+The Limits say the record runs one drive cycle with one rest and one regen burst, and that a real
+duty has many rests, and that the filter's behaviour at each is a different problem. It is, and the
+problem is not the filter's. The same ten-minute drive is repeated six times here with a rest of a
+given length between each pair, and the only thing that changes across the table is how long the pack
+is left alone - so each row asks what that rest is worth to the two estimators that read one.
+
+The file's own cycle has a single 600 s rest, which is thirty time constants, and the longest row is
+that case: the control.
+
+```bash
+python3 -c "import bench; print(bench.rest_markdown(bench.rest_rows()))"
+```
+```
+<!-- rest:start -->
+| rest | in time constants | the inversion's error | its worst rest | the filter's error | the filter's own sigma |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 s | 0.25 | -0.024 | 0.046 | -0.000 | 0.0047 |
+| 10 s | 0.50 | -0.016 | 0.028 | -0.000 | 0.0047 |
+| 20 s | 1.00 | -0.011 | 0.035 | -0.001 | 0.0047 |
+| 40 s | 2.00 | -0.007 | 0.024 | -0.000 | 0.0047 |
+| 60 s | 3.00 | -0.000 | 0.029 | -0.000 | 0.0047 |
+| 120 s | 6.00 | +0.001 | 0.025 | -0.000 | 0.0047 |
+| 600 s | 30.00 | +0.002 | 0.027 | +0.001 | 0.0047 |
+<!-- rest:end -->
+```
+
+The rest is worth everything to the inversion and nothing to the filter. The inversion assumes the RC
+pair has decayed, so a rest of a quarter of a time constant leaves the terminal voltage still carrying
+the pack's own RC drop and the estimate comes back 2.4% of state of charge low, with the worst single
+rest at 4.6%; the bias halves by one time constant and is gone by three. The filter carries the RC
+voltage as a state, so it does not assume the decay - its error is under 0.1% at every rest length in
+the table and its own reported sigma is 0.0047 in every row, which is the same number to four figures
+because the rest never gets into its covariance at all.
+
+That is the answer to the Limits' question, and it is a sharper one than the paragraph implies. A
+duty with many short rests does not make the filter worse; it makes the other estimator wrong, and a
+BMS that re-zeroes a coulomb counter on those rests inherits the bias. Against the 0.253% rms this
+file quotes for the filter on its own cycle, a quarter of a time constant is ten times the whole error
+budget, and it arrives on every rest rather than once.
+
 ## Limits
 
 - **A model, not a cell.** The equivalent circuit is the one a BMS assumes, not one fitted to a
@@ -297,8 +339,12 @@ because its model has one resistance and the cell has a different one every mont
   on its own. What separates them is the RMS error - 0.648% at the ten per cent row against the
   nominal 0.253% - and a capacity error is invisible to the NEES altogether.
 - **One drive cycle, one step.** An hour at 1 s with one rest and one regen burst. A real duty has
-  many rests and the filter's behaviour at each is a different problem; nothing here is a claim about
-  a duty this file does not run.
+  many rests, and the section above runs six of them at seven lengths (`rest_rows`): the filter does
+  not care how long a rest is - under 0.1% at every length, its reported sigma 0.0047 in every row -
+  while the open-circuit inversion is 2.4% of state of charge low after a rest of a quarter of a time
+  constant and unbiased after three. So a duty with many short rests is a problem for the rest
+  estimator and not for the filter, which is a claim about this duty and not about a duty with a
+  temperature or an aging pack.
 - **No temperature and no aging.** The capacity error is put in by hand rather than evolved, and the
   resistance is constant. A pack whose resistance rises as it ages changes the voltage the filter sees,
   and the filter would read that as a state-of-charge error - which is priced in the section above

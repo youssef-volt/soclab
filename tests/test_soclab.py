@@ -217,3 +217,45 @@ def test_the_readme_quotes_the_aging_table():
     text = open(os.path.join(root, "README.md")).read()
     for line in bench.aging_markdown(_AGING).splitlines():
         assert line in text, line
+
+
+# --- a duty with many rests ---------------------------------------------------------------
+_REST = bench.rest_rows()
+_BY_REST = {r["rest_s"]: r for r in _REST}
+
+
+def test_a_rest_shorter_than_a_time_constant_biases_the_inversion():
+    """The inversion assumes the RC pair has decayed, and a quarter of a time constant is not enough."""
+    assert _BY_REST[5.0]["in_tau"] == 0.25
+    assert abs(_BY_REST[5.0]["inversion_mean"]) > 0.015, _BY_REST[5.0]
+    assert _BY_REST[5.0]["inversion_mean"] < 0.0
+
+
+def test_the_inversion_bias_falls_with_the_rest_and_is_gone_by_three_time_constants():
+    short = abs(_BY_REST[5.0]["inversion_mean"])
+    middle = abs(_BY_REST[20.0]["inversion_mean"])
+    long = abs(_BY_REST[60.0]["inversion_mean"])
+    assert short > middle > long, (short, middle, long)
+    assert long < 0.005, long
+
+
+def test_the_longest_rest_is_the_control_and_the_file_s_own_cycle():
+    """Thirty time constants is the rest the record's own drive cycle has, so nothing is left to decay."""
+    assert _BY_REST[600.0]["in_tau"] > 25.0
+    assert abs(_BY_REST[600.0]["inversion_mean"]) < 0.01, _BY_REST[600.0]
+
+
+def test_the_filter_does_not_care_how_long_the_rest_is():
+    """It carries the RC voltage as a state, so the rest never enters its covariance."""
+    sigmas = [r["sigma"] for r in _REST]
+    assert max(sigmas) - min(sigmas) < 1e-4, sigmas          # the table prints them the same
+    assert len({round(x, 4) for x in sigmas}) == 1, sigmas
+    assert all(abs(r["ekf_mean"]) < 0.003 for r in _REST), [r["ekf_mean"] for r in _REST]
+
+
+def test_the_readme_quotes_the_rest_table():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    text = open(os.path.join(root, "README.md")).read()
+    for line in bench.rest_markdown(_REST).splitlines():
+        assert line in text, line
+

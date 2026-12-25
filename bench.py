@@ -173,6 +173,78 @@ whiteness of the innovations rather than by how smooth the line looks.</p>
     (DOCS / "index.html").write_text(html)
 
 
+#: the rest durations to price, s. The pack's own RC time constant is 20 s, so these bracket it: a
+#: quarter of it, half, one, two, three, six and thirty.
+REST_DURATIONS_S = (5.0, 10.0, 20.0, 40.0, 60.0, 120.0, 600.0)
+REST_DRIVE_S = 600.0
+REST_COUNT = 6
+
+
+def rest_duty(rest_s, n_rests=REST_COUNT, drive_s=REST_DRIVE_S):
+    """A duty with many rests instead of the one the file's own cycle has.
+
+    The Limits say the file runs one drive cycle with one rest and one regen burst, and that a real
+    duty has many rests. This is that duty: the same ten-minute drive repeated, with a rest of
+    ``rest_s`` between each pair, so the only thing that changes across the table is how long the
+    pack is left alone.
+    """
+    period = drive_s + rest_s
+    t = np.arange(int(round(period * n_rests)))
+    phase = np.mod(t, period)
+    drive = 3.0 + 2.0 * np.sin(2.0 * np.pi * phase / 600.0) + 1.2 * np.sin(2.0 * np.pi * phase / 97.0)
+    return np.where(phase < drive_s, drive, 0.0)
+
+
+def rest_rows(durations=REST_DURATIONS_S, seeds=(0, 1, 2)):
+    """What each rest length is worth to the two estimators that read a rest.
+
+    The open-circuit inversion assumes the RC pair has decayed, and it is only right after a rest long
+    against ``tau``. The filter does not assume that, so the rest should not matter to it - and the
+    question the Limits leave open is whether a duty with many short rests changes either.
+
+    Every row is the mean over three noise seeds of the error at the end of each rest, in state of
+    charge, plus the filter's own reported sigma there. The longest rest is the control: at thirty
+    time constants the inversion has nothing left to decay and its error has to be the noise.
+    """
+    rows = []
+    for rest in durations:
+        inv_err, ekf_err, sigmas, cc_err = [], [], [], []
+        for seed in seeds:
+            current = rest_duty(rest)
+            truth = M.simulate(current)
+            obs = F.sensor_stream(truth, seed=seed)
+            est = F.ekf(obs["vterm"], obs["current"])
+            cc = F.coulomb_counter(obs["current"])
+            ends = [int(round(k * (REST_DRIVE_S + rest) + REST_DRIVE_S + rest)) - 1
+                    for k in range(REST_COUNT)]
+            for i in ends:
+                inv_err.append(float(F.ocv_inversion(obs["vterm"][i], obs["current"][i]))
+                               - float(truth["z"][i]))
+                ekf_err.append(float(est["z"][i] - truth["z"][i]))
+                sigmas.append(float(np.sqrt(est["pzz"][i])))
+                cc_err.append(float(cc[i] - truth["z"][i]))
+        rows.append({"rest_s": rest, "in_tau": rest / M.TAU_S,
+                     "inversion_mean": float(np.mean(inv_err)),
+                     "inversion_worst": float(np.max(np.abs(inv_err))),
+                     "ekf_mean": float(np.mean(ekf_err)),
+                     "ekf_worst": float(np.max(np.abs(ekf_err))),
+                     "sigma": float(np.mean(sigmas)),
+                     "coulomb_mean": float(np.mean(cc_err)),
+                     "n": len(inv_err)})
+    return rows
+
+
+def rest_markdown(rows) -> str:
+    out = ["| rest | in time constants | the inversion's error | its worst rest | the filter's error "
+           "| the filter's own sigma |",
+           "| ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.0f s | %.2f | %+.3f | %.3f | %+.3f | %.4f |" % (
+            r["rest_s"], r["in_tau"], r["inversion_mean"], r["inversion_worst"],
+            r["ekf_mean"], r["sigma"]))
+    return "\n".join(out)
+
+
 def replace_block(name, text):
     body = README.read_text()
     start = "<!-- %s:start -->" % name
@@ -212,6 +284,9 @@ def main():
     aging = aging_rows()
     data["aging"] = aging
     replace_block("aging", aging_markdown(aging))
+    rest = rest_rows()
+    data["rest"] = rest
+    replace_block("rest", rest_markdown(rest))
     page(data)
     print(error_markdown(errs)); print()
     print(nees_markdown(nees_rows)); print()
