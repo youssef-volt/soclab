@@ -168,6 +168,8 @@ whiteness of the innovations rather than by how smooth the line looks.</p>
 """ + table(truth_error_markdown(data["truth_error"])) + """
 <h2>A resistance that ages under the filter</h2>
 """ + table(aging_markdown(data["aging"])) + """
+<h2>A duty with many rests</h2>
+""" + table(rest_markdown(data.get("rest") or rest_rows())) + """
 </main></body></html>
 """
     (DOCS / "index.html").write_text(html)
