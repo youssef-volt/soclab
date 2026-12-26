@@ -4,7 +4,7 @@
   <img alt="python" src="https://img.shields.io/badge/python-3.10%2B-0b7285?style=flat-square">
   <img alt="deps" src="https://img.shields.io/badge/deps-numpy%20matplotlib-0b7285?style=flat-square">
   <img alt="soc" src="https://img.shields.io/badge/state%20of%20charge-EKF-1f6f43?style=flat-square">
-  <img alt="code licence" src="https://img.shields.io/badge/code%20licence-not%20chosen-6b7280?style=flat-square">
+  <img alt="code licence" src="https://img.shields.io/badge/code%20licence-MIT-1f6f43?style=flat-square">
 </p>
 
 A battery management system's state-of-charge estimate, checked against a truth it cannot fake - and
