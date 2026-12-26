@@ -164,6 +164,8 @@ whiteness of the innovations rather than by how smooth the line looks.</p>
 """ + table(r_scale_markdown(data["r_scale"])) + """
 <h2>The capacity the filter was told</h2>
 """ + table(capacity_markdown(data["capacity"])) + """
+<h2>The two candidates for the filter's conservatism, priced and both ruled out</h2>
+""" + table(conservatism_markdown(data["conservatism"])) + """
 <h2>What model error it would take</h2>
 """ + table(truth_error_markdown(data["truth_error"])) + """
 <h2>A resistance that ages under the filter</h2>

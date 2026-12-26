@@ -259,3 +259,28 @@ def test_the_readme_quotes_the_rest_table():
     for line in bench.rest_markdown(_REST).splitlines():
         assert line in text, line
 
+def test_every_readme_table_reaches_the_page():
+    """The page is a fixed list of sections, so a new section never reaches it by itself.
+
+    Found here on 26 December: the page carried six of the README's seven table sections and the
+    conservatism one - the section that rules the filter's own Limits out - was invisible to anyone
+    reading the demo. Headings are not compared, because the page shortens them; each README table's
+    header row is, since a table cannot be on the page without its header cells.
+    """
+    import pathlib
+    import re
+    root = pathlib.Path(__file__).resolve().parents[1]
+    readme = (root / "README.md").read_text()
+    page = (root / "docs" / "index.html").read_text()
+    skip = {"Run it", "What is in it", "Limits", "Licence"}
+    missing = []
+    for section in re.split(r"^## ", readme, flags=re.M)[1:]:
+        title = section.splitlines()[0].strip()
+        rows = [ln for ln in section.splitlines() if ln.startswith("|")]
+        if not rows or title in skip:
+            continue
+        cells = [c.strip() for c in rows[0].strip("|").split("|")]
+        gone = [c for c in cells if c and ("<th>%s</th>" % c) not in page]
+        if gone:
+            missing.append((title, gone))
+    assert not missing, missing
