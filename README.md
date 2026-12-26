@@ -366,4 +366,4 @@ budget, and it arrives on every rest rather than once.
 
 ## Licence
 
-No licence is chosen yet.
+MIT, see [LICENSE](LICENSE).
