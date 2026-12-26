@@ -5,6 +5,7 @@
   <img alt="deps" src="https://img.shields.io/badge/deps-numpy%20matplotlib-0b7285?style=flat-square">
   <img alt="soc" src="https://img.shields.io/badge/state%20of%20charge-EKF-1f6f43?style=flat-square">
   <img alt="code licence" src="https://img.shields.io/badge/code%20licence-MIT-1f6f43?style=flat-square">
+  <img alt="ci" src="https://github.com/youssef-volt/soclab/actions/workflows/ci.yml/badge.svg">
 </p>
 
 A battery management system's state-of-charge estimate, checked against a truth it cannot fake - and
@@ -28,6 +29,12 @@ python3 -m pytest tests -q                   # the checks
 `bench.py` is the only writer of the tables. To reproduce the committed state from nothing: delete
 `results/bench.json` and `docs/index.html`, run `python3 bench.py`, and require `git status` empty. A
 README number the current code cannot produce fails the suite.
+
+The workflow in `.github/workflows/ci.yml` does exactly that on every push: it rebuilds the tables,
+fails if `git status` is not empty, then runs the checks. The badge above is that run, not a claim
+about it. The interpreter and numpy are pinned in the workflow to the versions the committed numbers
+were produced with, because an unpinned numpy can move the last digit of a table and turn a version
+difference into a false failure.
 
 ## What is in it
 
